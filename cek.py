@@ -19,7 +19,6 @@ PIE_COLORS = ["#E2001A", "#FF7F0E", "#1F77B4", "#2CA02C",
               "#9467BD", "#D62728", "#8C564B", "#17BECF", "#BCBD22"]
 
 # --- CSS KUSTOM ---
-### PERBAIKAN 1: Latar belakang gradasi hitam-merah dengan konten putih
 st.markdown("""
 <style>
 /* Latar Belakang Utama (Gradasi Hitam-Merah) */
@@ -174,25 +173,18 @@ if not df_clean.empty:
     col1, col2 = st.columns([2, 3])
     with col1:
         st.subheader("Analisis Hierarki Paket")
-        path_hierarchy = ['Jenis Paket', 'Durasi Paket', 'Nama Paket']
-        df_sunburst = df_filtered.dropna(subset=path_hierarchy).copy()
-        df_sunburst['Jumlah Transaksi'] = 1
+        fig_gabungan = px.sunburst(
+            df_filtered,
+            path=['Jenis Paket', 'Durasi Paket', 'Nama Paket'],
+            title=f"<b>Struktur Penjualan {'Gabungan' if selected_kecamatan == 'Semua Kecamatan' else selected_kecamatan}</b>",
+            color='Jenis Paket'
+        )
 
-        fig_sunburst = px.sunburst(
-            df_sunburst, path=path_hierarchy, values='Harga', color='Jenis Paket',
-            color_discrete_sequence=COLOR_SEQUENCE, maxdepth=2, custom_data=['Jumlah Transaksi']
-        )
-        fig_sunburst.update_traces(
+        fig_gabungan.update_traces(
             textinfo='label+percent parent',
-            hovertemplate="<b>%{label}</b><br>Harga: Rp %{value:,.0f}<br>Jumlah Transaksi: %{customdata[0]:,}<extra></extra>",
-            ### PERBAIKAN 2: Menambahkan garis pemisah putih di sunburst
-            marker=dict(line=dict(color='#FFFFFF', width=1.5))
+            hovertemplate='<b>%{label}</b><br>Jumlah: %{value}<br>% dari induk: %{percentParent:.2%}'
         )
-        fig_sunburst.update_layout(
-            paper_bgcolor="rgba(0,0,0,0)", font_color="#333333",
-            margin=dict(l=10, r=10, t=10, b=10)
-        )
-        st.plotly_chart(fig_sunburst, use_container_width=True)
+        st.plotly_chart(fig_gabungan, use_container_width=True, key="sunburst_utama")
 
     with col2:
         st.subheader("Top 10 Paket Terlaris")
@@ -203,16 +195,15 @@ if not df_clean.empty:
                          text='Jumlah Transaksi', color_discrete_sequence=[TELKOMSEL_RED])
         fig_bar.update_layout(
             paper_bgcolor="rgba(0,0,0,0)", font_color="#333333",
-            ### PERBAIKAN 3: Menambah margin kanan agar teks tidak terpotong
-            margin=dict(l=10, r=40, t=10, b=10), 
+            margin=dict(l=10, r=40, t=10, b=10),
             xaxis_title="Jumlah Transaksi", yaxis_title=None,
-            xaxis=dict(showgrid=True), 
+            xaxis=dict(showgrid=True),
             yaxis=dict(showgrid=False, automargin=True)
         )
-        fig_bar.update_traces(textposition='outside', cliponaxis=False) # cliponaxis=False penting
-        st.plotly_chart(fig_bar, use_container_width=True)
+        fig_bar.update_traces(textposition='outside', cliponaxis=False)
+        st.plotly_chart(fig_bar, use_container_width=True, key="bar_top_10")
 
-    # --- Jika Semua Kecamatan → tampilkan perbandingan + pie chart ---
+    # --- Jika Semua Kecamatan → tampilkan perbandingan + chart tambahan ---
     if selected_kecamatan == "Semua Kecamatan":
         st.subheader("Perbandingan Kinerja Antar Kecamatan")
         df_agregat = df_clean.groupby(['Kecamatan', 'Jenis Paket']).size().reset_index(name='Jumlah')
@@ -220,70 +211,68 @@ if not df_clean.empty:
                           barmode='group', text_auto=True, color_discrete_map=KECAMATAN_COLORS)
         fig_comp.update_layout(
             paper_bgcolor="rgba(0,0,0,0)", font_color="#333333",
-            ### PERBAIKAN 3 (lanjutan): Margin juga disesuaikan untuk chart ini
             margin=dict(l=20, r=20, t=40, b=20),
             legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1)
         )
-        st.plotly_chart(fig_comp, use_container_width=True)
+        st.plotly_chart(fig_comp, use_container_width=True, key="bar_perbandingan")
 
-        st.subheader("📌 Distribusi Penjualan per Kecamatan")
+        st.subheader("🌐 Analisis Hierarki Paket per Kecamatan")
+
         unique_kecamatans = df_clean['Kecamatan'].unique()
+
         if len(unique_kecamatans) > 0:
             cols = st.columns(len(unique_kecamatans))
+
             for idx, kec in enumerate(unique_kecamatans):
                 with cols[idx]:
-                    df_pie = df_clean[df_clean['Kecamatan'] == kec].copy()
-                    
-                    df_pie_grouped = df_pie.groupby('Jenis Paket').agg(
-                        Harga=('Harga', 'sum'),
-                        Jumlah_Transaksi=('Jenis Paket', 'count')
-                    ).reset_index()
+                    df_sunburst = df_clean[df_clean['Kecamatan'] == kec].copy()
 
-                    fig_pie = px.pie(
-                        df_pie_grouped, names='Jenis Paket', values='Harga', title=f"<b>{kec}</b>",
-                        color='Jenis Paket', color_discrete_sequence=PIE_COLORS,
-                        custom_data=['Jumlah_Transaksi'], hole=0.4
-                    )
-                    fig_pie.update_traces(
-                        ### PERBAIKAN 4: Tampilkan semua label, atur posisi, dan pastikan ada garis
-                        textinfo='percent+label', 
-                        textposition='inside', # Pindahkan label ke dalam agar lebih rapi
-                        textfont_color="white", 
-                        textfont_size=12,
-                        hovertemplate="<b>%{label}</b><br>Harga: Rp %{value:,.0f}<br><b>Jumlah Transaksi: %{customdata[0]:,}</b><extra></extra>",
-                        pull=[0.05 if n == df_pie_grouped['Harga'].idxmax() else 0 for n in df_pie_grouped.index],
-                        marker=dict(line=dict(color='#FFFFFF', width=2))
-                    )
-                    fig_pie.update_layout(
-                        paper_bgcolor="rgba(0,0,0,0)", font_color="#333333",
-                        title_font_color="#333333", title_x=0.5,
-                        showlegend=False,
-                        # Uniform an outside text orientation
-                        uniformtext_minsize=8, uniformtext_mode='hide',
-                        margin=dict(l=20, r=20, t=50, b=20)
-                    )
-                    st.plotly_chart(fig_pie, use_container_width=True)
+                    if not df_sunburst.empty:
+                        fig_sunburst = px.sunburst(
+                            df_sunburst,
+                            path=['Jenis Paket', 'Durasi Paket', 'Nama Paket'],
+                            title=f"<b>{kec}</b>",
+                            color='Jenis Paket'
+                        )
+
+                        fig_sunburst.update_traces(
+                            textinfo='label+percent parent',
+                            hovertemplate='<b>%{label}</b><br>Jumlah: %{value}<br>% dari induk: %{percentParent:.2%}'
+                        )
+
+                        fig_sunburst.update_layout(
+                            paper_bgcolor="rgba(0,0,0,0)",
+                            font_color="#333333",
+                            title_font_color="#333333",
+                            title_x=0.5,
+                            margin=dict(l=20, r=20, t=50, b=20)
+                        )
+
+                        # <<< PERBAIKAN UTAMA DI SINI >>>
+                        # Menambahkan `key` unik menggunakan nama kecamatan (`kec`)
+                        st.plotly_chart(fig_sunburst, use_container_width=True, key=f"sunburst_{kec}")
+                    else:
+                        st.warning(f"Tidak ada data untuk {kec}")
 
         st.subheader("Drill-down Perbandingan Penjualan")
         path_treemap = ['Kecamatan', 'Jenis Paket', 'Durasi Paket', 'Nama Paket']
         df_treemap = df_clean.copy()
-        df_treemap['Jumlah Transaksi'] = 1 
-        
+        df_treemap['Jumlah Transaksi'] = 1
+
         fig_treemap = px.treemap(
             df_treemap,
             path=path_treemap,
-            values='Jumlah Transaksi', 
+            values='Jumlah Transaksi',
             color='Kecamatan',
             color_discrete_map=KECAMATAN_COLORS,
             custom_data=['Harga']
         )
-        
+
         fig_treemap.update_traces(
             texttemplate="<b>%{label}</b><br>%{value} Transaksi",
             hovertemplate="<b>%{label}</b><br>Jumlah Transaksi: %{value}<br>Total Harga: Rp %{customdata[0]:,.0f}<extra></extra>",
             textposition='middle center',
             textfont=dict(color='white', size=14),
-            ### PERBAIKAN 5: Menampilkan garis pemisah hitam secara permanen
             marker_line_color='black',
             marker_line_width=1.5
         )
@@ -291,7 +280,7 @@ if not df_clean.empty:
             paper_bgcolor="rgba(0,0,0,0)",
             margin=dict(l=5, r=5, t=5, b=5)
         )
-        st.plotly_chart(fig_treemap, use_container_width=True)
+        st.plotly_chart(fig_treemap, use_container_width=True, key="treemap_utama")
 
     # --- Data mentah ---
     with st.expander("Lihat Detail Data Terfilter"):
